@@ -17,7 +17,7 @@ class ItemStorage:
 
     async def connect(self) -> None:
         # We initialize client here, because we need to connect it,
-        # __init__ method doesn't support awaits.
+        # init method doesn't support awaits.
         #
         # Pool will be configured using env variables.
         self._pool = await asyncpg.create_pool()
@@ -35,18 +35,26 @@ class ItemStorage:
          title (str) - обязательное поле
          description (str) - обязательное поле
         """
-        # In production environment we will use migration tool
-        # like https://github.com/pressly/goose
-        # YOUR CODE GOES HERE
+        await self._pool.execute("""
+            create table if not exists items (
+                item_id int primary key,
+                user_id int not null,
+                title text not null,
+                description text not null
+            );
+        """)
 
     async def save_items(self, items: list[ItemEntry]) -> None:
         """
         Напишите код для вставки записей в таблицу items одним запросом, цикл
         использовать нельзя.
         """
-        # Don't use str-formatting, query args should be escaped to avoid
-        # sql injections https://habr.com/ru/articles/148151/.
-        # YOUR CODE GOES HERE
+        values = [(item.item_id, item.user_id, item.title, item.description) for item in items]
+
+        await self._pool.executemany("""
+            insert into items (item_id, user_id, title, description)
+            values ($1, $2, $3, $4);
+        """, values)
 
     async def find_similar_items(
         self, user_id: int, title: str, description: str
@@ -54,4 +62,10 @@ class ItemStorage:
         """
         Напишите код для поиска записей, имеющих указанные user_id, title и description.
         """
-        # YOUR CODE GOES HERE
+        rows = await self._pool.fetch("""
+            select item_id, user_id, title, description
+            from items
+            where user_id = $1 and title = $2 and description = $3;
+        """, user_id, title, description)
+
+        return [ItemEntry(**dict(row)) for row in rows]
